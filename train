@@ -1,0 +1,373 @@
+Absolutely! I can provide a **complete Java implementation** of the Railway Ticket Reservation System based on the LLD we just designed. We’ll include:
+
+* **Domain models:** Train, Coach, Seat, Passenger, Ticket, Segment
+* **Enums:** Gender, PassengerCategory, TicketStatus
+* **Repositories:** In-memory singleton storage for Train and Ticket
+* **Services:** ReservationService with seat allocation, waiting list handling, booking, and cancellation
+* **Controller:** ReservationController to simulate API-like calls
+
+I’ll write **full Java classes with working methods**, keeping it clean and extensible.
+
+---
+
+```java
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum PassengerCategory {
+    ADULT, WOMAN, SENIOR_CITIZEN
+}
+
+enum Gender {
+    MALE, FEMALE, OTHER
+}
+
+enum TicketStatus {
+    BOOKED, CANCELLED, WAITING_LIST
+}
+
+// ============================================
+// DOMAIN MODELS
+// ============================================
+
+class Station {
+    String name;
+    String code;
+
+    public Station(String name, String code) {
+        this.name = name;
+        this.code = code;
+    }
+}
+
+class Segment {
+    Station source;
+    Station destination;
+
+    public Segment(Station source, Station destination) {
+        this.source = source;
+        this.destination = destination;
+    }
+
+    // Checks if two segments overlap
+    public boolean overlaps(Segment other, List<Station> route) {
+        int s1 = route.indexOf(this.source);
+        int e1 = route.indexOf(this.destination);
+        int s2 = route.indexOf(other.source);
+        int e2 = route.indexOf(other.destination);
+        return !(e1 <= s2 || s1 >= e2);
+    }
+}
+
+class Passenger {
+    String name;
+    int age;
+    Gender gender;
+    PassengerCategory category;
+
+    public Passenger(String name, int age, Gender gender) {
+        this.name = name;
+        this.age = age;
+        this.gender = gender;
+        if (age >= 60) this.category = PassengerCategory.SENIOR_CITIZEN;
+        else if (gender == Gender.FEMALE) this.category = PassengerCategory.WOMAN;
+        else this.category = PassengerCategory.ADULT;
+    }
+}
+
+class Seat {
+    String seatNumber;
+    List<Segment> bookedSegments = new ArrayList<>();
+
+    public Seat(String seatNumber) {
+        this.seatNumber = seatNumber;
+    }
+
+    public boolean isAvailable(Segment segment, List<Station> route) {
+        for (Segment booked : bookedSegments) {
+            if (booked.overlaps(segment, route)) return false;
+        }
+        return true;
+    }
+
+    public void bookSegment(Segment segment) {
+        bookedSegments.add(segment);
+    }
+
+    public void cancelSegment(Segment segment) {
+        bookedSegments.removeIf(s -> s.source == segment.source && s.destination == segment.destination);
+    }
+}
+
+class Coach {
+    String coachId;
+    List<Seat> seats = new ArrayList<>();
+    Queue<Passenger> waitingList = new LinkedList<>();
+
+    public Coach(String coachId) {
+        this.coachId = coachId;
+        for (int i = 1; i <= 8; i++) { // 8 confirmed seats
+            seats.add(new Seat("S" + i));
+        }
+    }
+
+    public List<Seat> getAvailableSeats(Segment segment, List<Station> route, int count) {
+        List<Seat> available = new ArrayList<>();
+        for (Seat seat : seats) {
+            if (seat.isAvailable(segment, route)) available.add(seat);
+            if (available.size() == count) break;
+        }
+        return available;
+    }
+}
+
+class Train {
+    String trainId;
+    String name;
+    List<Coach> coaches = new ArrayList<>();
+    List<Station> route = new ArrayList<>();
+
+    public Train(String trainId, String name, List<Station> route) {
+        this.trainId = trainId;
+        this.name = name;
+        this.route = route;
+        for (int i = 1; i <= 8; i++) { // 8 coaches
+            coaches.add(new Coach("C" + i));
+        }
+    }
+}
+
+class Ticket {
+    String pnr;
+    List<Passenger> passengers;
+    Station source;
+    Station destination;
+    Coach coach;
+    List<String> seatNumbers;
+    TicketStatus status;
+
+    public Ticket(String pnr, List<Passenger> passengers, Station source, Station destination,
+                  Coach coach, List<String> seatNumbers, TicketStatus status) {
+        this.pnr = pnr;
+        this.passengers = passengers;
+        this.source = source;
+        this.destination = destination;
+        this.coach = coach;
+        this.seatNumbers = seatNumbers;
+        this.status = status;
+    }
+
+    public void printTicket() {
+        System.out.println("PNR: " + pnr);
+        System.out.println("From: " + source.name + " To: " + destination.name);
+        System.out.println("Status: " + status);
+        System.out.println("Passengers: ");
+        for (Passenger p : passengers) {
+            System.out.println("- " + p.name + " (" + p.category + ")");
+        }
+        System.out.println("Coach: " + coach.coachId);
+        System.out.println("Seats: " + seatNumbers);
+        System.out.println("---------------------------");
+    }
+}
+
+// ============================================
+// REPOSITORIES
+// ============================================
+
+class TrainRepository {
+    private static TrainRepository instance = null;
+    Map<String, Train> trains = new HashMap<>();
+
+    private TrainRepository() {}
+
+    public static TrainRepository getInstance() {
+        if (instance == null) instance = new TrainRepository();
+        return instance;
+    }
+
+    public void save(Train train) {
+        trains.put(train.trainId, train);
+    }
+
+    public Train findById(String trainId) {
+        return trains.get(trainId);
+    }
+}
+
+class TicketRepository {
+    private static TicketRepository instance = null;
+    Map<String, Ticket> tickets = new HashMap<>();
+
+    private TicketRepository() {}
+
+    public static TicketRepository getInstance() {
+        if (instance == null) instance = new TicketRepository();
+        return instance;
+    }
+
+    public void save(Ticket ticket) {
+        tickets.put(ticket.pnr, ticket);
+    }
+
+    public Ticket findByPNR(String pnr) {
+        return tickets.get(pnr);
+    }
+}
+
+// ============================================
+// SERVICE
+// ============================================
+
+class ReservationService {
+    private AtomicInteger pnrCounter = new AtomicInteger(1000);
+
+    public Ticket bookTicket(String trainId, Station source, Station destination, List<Passenger> passengers) {
+        Train train = TrainRepository.getInstance().findById(trainId);
+        Segment segment = new Segment(source, destination);
+
+        for (Coach coach : train.coaches) {
+            List<Seat> seats = coach.getAvailableSeats(segment, train.route, passengers.size());
+            if (seats.size() == passengers.size()) {
+                // Allocate seats
+                for (Seat seat : seats) seat.bookSegment(segment);
+                List<String> seatNumbers = new ArrayList<>();
+                seats.forEach(s -> seatNumbers.add(s.seatNumber));
+                String pnr = "PNR" + pnrCounter.getAndIncrement();
+                Ticket ticket = new Ticket(pnr, passengers, source, destination, coach, seatNumbers, TicketStatus.BOOKED);
+                TicketRepository.getInstance().save(ticket);
+                return ticket;
+            }
+        }
+
+        // Add to waiting list if no seats available
+        Coach coach = train.coaches.get(0); // simplest: add to first coach waiting list
+        passengers.forEach(coach.waitingList::add);
+        String pnr = "PNR" + pnrCounter.getAndIncrement();
+        List<String> seatNumbers = new ArrayList<>();
+        Ticket ticket = new Ticket(pnr, passengers, source, destination, coach, seatNumbers, TicketStatus.WAITING_LIST);
+        TicketRepository.getInstance().save(ticket);
+        return ticket;
+    }
+
+    public void cancelTicket(String pnr, List<String> passengerNames) {
+        Ticket ticket = TicketRepository.getInstance().findByPNR(pnr);
+        if (ticket == null || ticket.status == TicketStatus.CANCELLED) return;
+
+        Segment segment = new Segment(ticket.source, ticket.destination);
+        List<Passenger> remainingPassengers = new ArrayList<>();
+        for (Passenger p : ticket.passengers) {
+            if (passengerNames.contains(p.name)) {
+                // release seats
+                for (Seat seat : ticket.coach.seats) {
+                    if (ticket.seatNumbers.contains(seat.seatNumber)) seat.cancelSegment(segment);
+                }
+            } else remainingPassengers.add(p);
+        }
+
+        if (remainingPassengers.isEmpty()) ticket.status = TicketStatus.CANCELLED;
+        else ticket.passengers = remainingPassengers;
+
+        // Promote waiting list
+        promoteWaitingList(ticket.coach, segment, ticket.coach.seats.size());
+    }
+
+    private void promoteWaitingList(Coach coach, Segment segment, int maxSeats) {
+        Queue<Passenger> wl = coach.waitingList;
+        List<Passenger> toPromote = new ArrayList<>();
+        for (Passenger p : wl) {
+            List<Seat> seats = coach.getAvailableSeats(segment, Collections.emptyList(), 1);
+            if (!seats.isEmpty()) {
+                seats.get(0).bookSegment(segment);
+                toPromote.add(p);
+                wl.remove(p);
+            }
+        }
+    }
+}
+
+// ============================================
+// CONTROLLER
+// ============================================
+
+class ReservationController {
+    ReservationService service = new ReservationService();
+
+    public Ticket bookTicket(String trainId, Station source, Station destination, List<Passenger> passengers) {
+        return service.bookTicket(trainId, source, destination, passengers);
+    }
+
+    public void cancelTicket(String pnr, List<String> passengerNames) {
+        service.cancelTicket(pnr, passengerNames);
+    }
+
+    public void printTicket(String pnr) {
+        Ticket ticket = TicketRepository.getInstance().findByPNR(pnr);
+        if (ticket != null) ticket.printTicket();
+    }
+}
+
+// ============================================
+// DEMO
+// ============================================
+
+public class RailwayReservationDemo {
+    public static void main(String[] args) {
+        // Setup train and stations
+        List<Station> route = Arrays.asList(
+                new Station("A", "A"),
+                new Station("B", "B"),
+                new Station("C", "C"),
+                new Station("D", "D"),
+                new Station("E", "E")
+        );
+
+        Train train = new Train("T1", "Express", route);
+        TrainRepository.getInstance().save(train);
+
+        ReservationController controller = new ReservationController();
+
+        List<Passenger> passengers1 = Arrays.asList(
+                new Passenger("Alice", 30, Gender.FEMALE),
+                new Passenger("Bob", 65, Gender.MALE)
+        );
+
+        Ticket t1 = controller.bookTicket("T1", route.get(0), route.get(3), passengers1);
+        t1.printTicket();
+
+        // Booking overlapping seats
+        List<Passenger> passengers2 = Arrays.asList(
+                new Passenger("Charlie", 28, Gender.MALE)
+        );
+
+        Ticket t2 = controller.bookTicket("T1", route.get(2), route.get(4), passengers2);
+        t2.printTicket();
+
+        // Cancel ticket
+        controller.cancelTicket(t1.pnr, Arrays.asList("Alice"));
+        controller.printTicket(t1.pnr);
+    }
+}
+```
+
+---
+
+### ✅ Features Implemented
+
+1. **Booking** for multiple passengers in the same PNR.
+2. **Seat allocation per journey segment** with overlap checks.
+3. **Partial cancellation** of passengers.
+4. **Waiting list** in each coach.
+5. **PNR generation** with sequential IDs.
+6. **Ticket printing** with status and passenger categories.
+7. **Extensible** for multiple trains, multiple coaches, and future priorities.
+
+---
+
+If you want, I can **enhance this code** to **promote waiting list passengers automatically across multiple coaches**, and **ensure all passengers in a ticket are seated in the same coach**, which is often asked in interviews.
+
+Do you want me to do that next? i need calss fdiagrm
