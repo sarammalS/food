@@ -1,0 +1,345 @@
+1️⃣ Model Layer
+// Point.java
+public class Point {
+    private int x;
+    private int y;
+
+    public Point(int x, int y) { this.x = x; this.y = y; }
+
+    public int getX() { return x; }
+    public int getY() { return y; }
+
+    public double distanceTo(Point other) {
+        int dx = this.x - other.x;
+        int dy = this.y - other.y;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    @Override
+    public String toString() { return "(" + x + "," + y + ")"; }
+}
+
+// Restaurant.java
+import java.util.List;
+
+public class Restaurant {
+    private String restaurantId;
+    private String name;
+    private Point location;
+    private List<MenuItem> menuItems;
+
+    public Restaurant(String restaurantId, String name, Point location, List<MenuItem> menuItems) {
+        this.restaurantId = restaurantId;
+        this.name = name;
+        this.location = location;
+        this.menuItems = menuItems;
+    }
+
+    public String getRestaurantId() { return restaurantId; }
+    public String getName() { return name; }
+    public Point getLocation() { return location; }
+    public List<MenuItem> getMenuItems() { return menuItems; }
+}
+
+// MenuItem.java
+public class MenuItem {
+    private String menuItemId;
+    private String name;
+    private int price;
+
+    public MenuItem(String menuItemId, String name, int price) {
+        this.menuItemId = menuItemId;
+        this.name = name;
+        this.price = price;
+    }
+
+    public String getMenuItemId() { return menuItemId; }
+    public String getName() { return name; }
+    public int getPrice() { return price; }
+
+    @Override
+    public String toString() { return name + " ($" + price + ")"; }
+}
+
+// Customer.java
+public class Customer {
+    private String customerId;
+    private String name;
+    private Point location;
+
+    public Customer(String customerId, String name, Point location) {
+        this.customerId = customerId;
+        this.name = name;
+        this.location = location;
+    }
+
+    public String getCustomerId() { return customerId; }
+    public String getName() { return name; }
+    public Point getLocation() { return location; }
+}
+
+// DeliveryAgent.java
+public class DeliveryAgent {
+    private String agentId;
+    private String name;
+    private Point currentLocation;
+    private String status; // Available / Busy
+
+    public DeliveryAgent(String agentId, String name, Point location) {
+        this.agentId = agentId;
+        this.name = name;
+        this.currentLocation = location;
+        this.status = "Available";
+    }
+
+    public String getAgentId() { return agentId; }
+    public String getName() { return name; }
+    public Point getCurrentLocation() { return currentLocation; }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+}
+ 
+// Order.java
+import java.util.List;
+
+public class Order {
+    private String orderId;
+    private Customer customer;
+    private Restaurant restaurant;
+    private List<MenuItem> items;
+    private DeliveryAgent deliveryAgent;
+    private int totalCost;
+
+    public Order(String orderId, Customer customer, Restaurant restaurant, List<MenuItem> items) {
+        this.orderId = orderId;
+        this.customer = customer;
+        this.restaurant = restaurant;
+        this.items = items;
+    }
+
+    public String getOrderId() { return orderId; }
+    public Customer getCustomer() { return customer; }
+    public Restaurant getRestaurant() { return restaurant; }
+    public List<MenuItem> getItems() { return items; }
+    public DeliveryAgent getDeliveryAgent() { return deliveryAgent; }
+    public void setDeliveryAgent(DeliveryAgent deliveryAgent) { this.deliveryAgent = deliveryAgent; }
+
+    public int calculateTotalCost() {
+        totalCost = items.stream().mapToInt(MenuItem::getPrice).sum();
+        return totalCost;
+    }
+
+    @Override
+    public String toString() {
+        return "OrderID: " + orderId +
+                "\nCustomer: " + customer.getName() +
+                "\nRestaurant: " + restaurant.getName() +
+                "\nItems: " + items +
+                "\nDeliveryAgent: " + (deliveryAgent != null ? deliveryAgent.getName() : "Not assigned") +
+                "\nTotal Cost: $" + totalCost;
+    }
+}
+
+2️⃣ Repository Layer (Singleton, In-Memory Storage)
+import java.util.*;
+
+class RestaurantRepository {
+    private static RestaurantRepository instance;
+    private Map<String, Restaurant> restaurants = new HashMap<>();
+
+    private RestaurantRepository() {}
+    public static RestaurantRepository getInstance() {
+        if (instance == null) instance = new RestaurantRepository();
+        return instance;
+    }
+
+    public void save(Restaurant r) { restaurants.put(r.getRestaurantId(), r); }
+    public Restaurant findById(String id) { return restaurants.get(id); }
+    public List<Restaurant> findAll() { return new ArrayList<>(restaurants.values()); }
+}
+
+class CustomerRepository {
+    private static CustomerRepository instance;
+    private Map<String, Customer> customers = new HashMap<>();
+
+    private CustomerRepository() {}
+    public static CustomerRepository getInstance() {
+        if (instance == null) instance = new CustomerRepository();
+        return instance;
+    }
+
+    public void save(Customer c) { customers.put(c.getCustomerId(), c); }
+    public Customer findById(String id) { return customers.get(id); }
+}
+
+class DeliveryAgentRepository {
+    private static DeliveryAgentRepository instance;
+    private Map<String, DeliveryAgent> agents = new HashMap<>();
+
+    private DeliveryAgentRepository() {}
+    public static DeliveryAgentRepository getInstance() {
+        if (instance == null) instance = new DeliveryAgentRepository();
+        return instance;
+    }
+
+    public void save(DeliveryAgent a) { agents.put(a.getAgentId(), a); }
+    public List<DeliveryAgent> findAvailable() {
+        List<DeliveryAgent> list = new ArrayList<>();
+        for (DeliveryAgent a : agents.values()) {
+            if (a.getStatus().equals("Available")) list.add(a);
+        }
+        return list;
+    }
+}
+
+class OrderRepository {
+    private static OrderRepository instance;
+    private Map<String, Order> orders = new HashMap<>();
+
+    private OrderRepository() {}
+    public static OrderRepository getInstance() {
+        if (instance == null) instance = new OrderRepository();
+        return instance;
+    }
+
+    public void save(Order o) { orders.put(o.getOrderId(), o); }
+    public List<Order> findAll() { return new ArrayList<>(orders.values()); }
+}
+
+3️⃣ Service Layer
+import java.util.*;
+
+class CustomerService {
+    private CustomerRepository customerRepo = CustomerRepository.getInstance();
+    private RestaurantRepository restaurantRepo = RestaurantRepository.getInstance();
+
+    public Customer signupCustomer(String name, Point location) {
+        Customer c = new Customer(UUID.randomUUID().toString(), name, location);
+        customerRepo.save(c);
+        return c;
+    }
+
+    public List<Restaurant> getNearbyRestaurants(Point location) {
+        return restaurantRepo.findAll(); // Simplified: returns all restaurants
+    }
+}
+
+class RestaurantService {
+    private RestaurantRepository restaurantRepo = RestaurantRepository.getInstance();
+
+    public void addRestaurant(Restaurant r) { restaurantRepo.save(r); }
+    public List<MenuItem> getMenu(String restaurantId) {
+        Restaurant r = restaurantRepo.findById(restaurantId);
+        return r != null ? r.getMenuItems() : new ArrayList<>();
+    }
+}
+
+class DeliveryAgentService {
+    private DeliveryAgentRepository agentRepo = DeliveryAgentRepository.getInstance();
+
+    public void updateStatus(DeliveryAgent agent, String status) { agent.setStatus(status); }
+
+    public DeliveryAgent assignClosestAgent(Point location) {
+        List<DeliveryAgent> available = agentRepo.findAvailable();
+        if (available.isEmpty()) return null;
+        DeliveryAgent closest = available.get(0);
+        double minDist = closest.getCurrentLocation().distanceTo(location);
+        for (DeliveryAgent a : available) {
+            double d = a.getCurrentLocation().distanceTo(location);
+            if (d < minDist) {
+                minDist = d;
+                closest = a;
+            }
+        }
+        closest.setStatus("Busy");
+        return closest;
+    }
+}
+
+class OrderService {
+    private OrderRepository orderRepo = OrderRepository.getInstance();
+    private DeliveryAgentService agentService = new DeliveryAgentService();
+
+    public Order placeOrder(Customer customer, Restaurant restaurant, List<MenuItem> items) {
+        Order o = new Order(UUID.randomUUID().toString(), customer, restaurant, items);
+        o.calculateTotalCost();
+        DeliveryAgent agent = agentService.assignClosestAgent(restaurant.getLocation());
+        o.setDeliveryAgent(agent);
+        orderRepo.save(o);
+        return o;
+    }
+}
+
+4️⃣ Controller Layer
+import java.util.*;
+
+class CustomerController {
+    private CustomerService customerService = new CustomerService();
+    private RestaurantService restaurantService = new RestaurantService();
+    private OrderService orderService = new OrderService();
+    private Scanner scanner = new Scanner(System.in);
+
+    public void signupAndPlaceOrder() {
+        System.out.println("Enter your name:");
+        String name = scanner.nextLine();
+        System.out.println("Enter your location (x y):");
+        int x = scanner.nextInt();
+        int y = scanner.nextInt();
+        scanner.nextLine();
+        Customer customer = customerService.signupCustomer(name, new Point(x, y));
+        System.out.println("Welcome, " + customer.getName() + "!");
+
+        List<Restaurant> restaurants = customerService.getNearbyRestaurants(customer.getLocation());
+        System.out.println("Available Restaurants:");
+        for (int i = 0; i < restaurants.size(); i++) {
+            System.out.println((i + 1) + ". " + restaurants.get(i).getName());
+        }
+        System.out.println("Select a restaurant number:");
+        int choice = scanner.nextInt(); scanner.nextLine();
+        Restaurant selected = restaurants.get(choice - 1);
+
+        List<MenuItem> menu = restaurantService.getMenu(selected.getRestaurantId());
+        System.out.println("Menu:");
+        for (int i = 0; i < menu.size(); i++) {
+            System.out.println((i + 1) + ". " + menu.get(i));
+        }
+        System.out.println("Enter comma-separated item numbers to order:");
+        String[] itemNumbers = scanner.nextLine().split(",");
+        List<MenuItem> itemsToOrder = new ArrayList<>();
+        for (String numStr : itemNumbers) {
+            int idx = Integer.parseInt(numStr.trim()) - 1;
+            itemsToOrder.add(menu.get(idx));
+        }
+
+        Order order = orderService.placeOrder(customer, selected, itemsToOrder);
+        System.out.println("Order placed successfully!");
+        System.out.println(order);
+    }
+}
+
+5️⃣ Main Application
+import java.util.*;
+
+public class FoodDeliveryApp {
+    public static void main(String[] args) {
+        // Initialize sample restaurants, menu, and agents
+        RestaurantService restaurantService = new RestaurantService();
+        DeliveryAgentRepository agentRepo = DeliveryAgentRepository.getInstance();
+
+        restaurantService.addRestaurant(new Restaurant(
+                "r1", "Pizza Place", new Point(0,0),
+                List.of(new MenuItem("m1", "Margherita", 10), new MenuItem("m2", "Pepperoni", 12))
+        ));
+        restaurantService.addRestaurant(new Restaurant(
+                "r2", "Burger Joint", new Point(5,5),
+                List.of(new MenuItem("m3", "Cheeseburger", 8), new MenuItem("m4", "Fries", 3))
+        ));
+
+        agentRepo.save(new DeliveryAgent("a1", "Alice", new Point(0,1)));
+        agentRepo.save(new DeliveryAgent("a2", "Bob", new Point(5,6)));
+
+        // Run console interface
+        CustomerController customerController = new CustomerController();
+        customerController.signupAndPlaceOrder();
+    }
+}
