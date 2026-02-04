@@ -1,0 +1,174 @@
+Perfect! You want a **full UML-style design** for your Call Taxi Booking system, similar to your train booking class diagram. Let’s break it down step by step, and I’ll give you a **clear class diagram structure with layers** (Model → Service → Controller → Repository).
+
+---
+
+## **1️⃣ MODEL LAYER (DOMAIN CLASSES)**
+
+```mermaid
+classDiagram
+%% ============================================
+%% MODEL LAYER (DOMAIN CLASSES)
+%% ============================================
+
+class Taxi {
+    <<model>>
+    -taxiId: String
+    -currentPoint: Point
+    -totalEarnings: int
+    -bookings: List~Booking~
+    -isAvailable: Boolean
+}
+
+class Booking {
+    <<model>>
+    -bookingId: String
+    -customerId: String
+    -taxi: Taxi
+    -fromPoint: Point
+    -toPoint: Point
+    -pickupTime: int
+    -dropTime: int
+    -amount: int
+}
+
+class Customer {
+    <<model>>
+    -customerId: String
+    -name: String
+}
+
+class Point {
+    <<model>>
+    -name: String
+    -distanceFromPrevious: int
+}
+```
+
+---
+
+## **2️⃣ SERVICE LAYER (BUSINESS LOGIC)**
+
+```mermaid
+classDiagram
+%% ============================================
+%% SERVICE LAYER
+%% ============================================
+
+class TaxiService {
+    <<service>>
+    +bookTaxi(customerId: String, fromPoint: Point, toPoint: Point, pickupTime: int): Booking
+    +calculateFare(fromPoint: Point, toPoint: Point): int
+    +findAvailableTaxi(fromPoint: Point, pickupTime: int): Taxi
+    +updateTaxiAfterBooking(taxi: Taxi, booking: Booking)
+}
+
+class BookingService {
+    <<service>>
+    +createBooking(customerId: String, fromPoint: Point, toPoint: Point, pickupTime: int): Booking
+    +getAllBookings(): List~Booking~
+}
+```
+
+**Business Logic Notes:**
+
+* **Taxi Allocation Rules:**
+
+  1. Check if a taxi is free at pickup point.
+  2. If none, choose nearest free taxi.
+  3. If multiple taxis at same point, pick taxi with lower earnings.
+  4. Reject booking if no taxi is free at requested time.
+
+* **Fare Calculation:**
+
+  * First 5 km = Rs 100.
+  * Subsequent km = Rs 10/km.
+  * Only charged from pickup to drop (ignore distance traveled to reach pickup).
+
+* **Time Calculations:**
+
+  * Travel between points = 60 mins per 15 km.
+
+---
+
+## **3️⃣ CONTROLLER LAYER**
+
+```mermaid
+classDiagram
+%% ============================================
+%% CONTROLLER LAYER
+%% ============================================
+
+class TaxiController {
+    <<controller>>
+    +bookTaxi(requestData)
+    +viewTaxiDetails(taxiId: String)
+    +viewAllBookings()
+}
+```
+
+* `bookTaxi` → Delegates to `TaxiService.bookTaxi()`.
+* `viewTaxiDetails` → Shows taxi earnings and all bookings.
+* `viewAllBookings` → Displays list of all bookings across all taxis.
+
+---
+
+## **4️⃣ REPOSITORY LAYER (IN-MEMORY)**
+
+```mermaid
+classDiagram
+%% ============================================
+%% REPOSITORY LAYER
+%% ============================================
+
+class TaxiRepository {
+    <<repository, singleton>>
+    -taxis: Map~String, Taxi~
+    +findAll(): List~Taxi~
+    +findById(taxiId: String): Taxi
+    +save(taxi: Taxi)
+}
+
+class BookingRepository {
+    <<repository, singleton>>
+    -bookings: Map~String, Booking~
+    +save(booking: Booking)
+    +findAll(): List~Booking~
+    +findByTaxi(taxiId: String): List~Booking~
+}
+```
+
+---
+
+## **5️⃣ RELATIONSHIPS**
+
+```mermaid
+classDiagram
+%% ============================================
+%% RELATIONSHIPS
+%% ============================================
+
+Taxi --> Booking : "has bookings"
+Booking --> Taxi : "allocated taxi"
+Booking --> Customer : "belongs to"
+Booking --> Point : "from/to"
+TaxiController --> TaxiService : delegates booking and queries
+TaxiService --> TaxiRepository : fetches taxis
+TaxiService --> BookingRepository : saves bookings
+BookingService --> BookingRepository : manages bookings
+```
+
+---
+
+✅ **Key Features Captured:**
+
+* Taxi allocation logic with nearest taxi and earnings comparison.
+* Booking fare and time calculation.
+* Layered architecture (Controller → Service → Repository → Model).
+* Supports multiple taxis, multiple points, and in-memory storage for simplicity.
+* Handles booking rejection if no taxi is available.
+
+---
+
+If you want, I can **also draw a Mermaid diagram of the full flow** for **Taxi booking with multiple bookings**, showing how taxis move between points, which will visually explain allocation and earnings.
+
+Do you want me to do that next? i need class diagram
